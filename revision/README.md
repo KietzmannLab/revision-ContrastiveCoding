@@ -24,7 +24,9 @@ revision/
     ├── 06_noise_ceilings.py      # 6-NoiseCeilings.ipynb
     ├── 07_low_level_models.py    # 7-LowLevelModels.ipynb
     ├── 08_encoding_permutation.py  # single-subject permutation tests of the Fig. 4 comparisons (new)
-    └── 09_generalization.py      # Fig. 4 on the re:vision generalization splits of LAION-fMRI (new)
+    ├── 09_generalization.py      # Fig. 4 on the re:vision generalization splits of LAION-fMRI (new)
+    ├── compare_encoding.py       # Fig. 4 results vs. the original paper's encoding results (new)
+    └── compare_generalization.py # 09's generalization tests vs. the replication and the original (new)
 ```
 
 ## Setup
@@ -341,6 +343,49 @@ Outputs, in `analysis_outputs/3f-Generalization-laion`:
 Figures go to `figure_outputs/Figure4-Generalization-laion`. `generalization-summary-{metric}.tiff` shows every model's mean ± SEM per ROI for the replication and each method, with the noise-ceiling range. Each method's subfolder has 08's figures for that method: paper style, per subject, and differences.
 
 `fit` runs all fits of a model (layers × ROIs × splits) in one pool of `--n-jobs` threads (default: the job's CPUs), largest first. Lasso releases the GIL, so the threads run in parallel. Each fit is single-threaded: OpenBLAS is limited to one thread for the whole process, and OpenMP to one thread in each worker thread. Without these limits, every worker starts a team with one thread per core: a 64-core job then ran ~4,000 threads and was ~10–30× slower. Each concurrent face-trained conv-layer fit needs ~2 GB of memory.
+
+## Comparison with the original encoding results
+
+The paper's Dataverse has the original NSD output of 03 (`3-Encoding.zip`, file 10261724): the per-subject × ROI × layer CSVs for every Fig. 4 model, plus the OLS runs. Download it from the repo root:
+
+```bash
+curl -fL -o /tmp/3-Encoding.zip https://dataverse.harvard.edu/api/access/datafile/10261724
+unzip -q /tmp/3-Encoding.zip -x '__MACOSX/*' '*.ipynb_checkpoints*' -d /tmp/3-Encoding-original
+mv /tmp/3-Encoding-original/3-Encoding revision/outputs/analysis_outputs/original_encoding
+```
+
+`compare_encoding.py` summarizes the original results and a replication (`--dataset nsd|laion`, our 03 output) as 04 does, with test scores at the validation-selected best layer. It writes:
+
+- **Tables:** `analysis_outputs/encoding_comparison[-laion]/` holds three CSVs:
+  - `best-layer-scores.csv`: one row per subject, for both runs.
+  - `run-comparison.csv`: mean and sd per run, the difference and a Welch t-test, per metric × ROI × model. With `--dataset nsd` it also gives the largest per-subject difference.
+  - `contrastive-ttests.csv`: each run's paired t-tests of contrastive vs. each other model.
+- **Figures:** `figure_outputs/Encoding-Comparison[-laion]/` holds, per metric, the best-layer bars of both runs and the contrastive model's layer profiles.
+
+```bash
+python revision/scripts/compare_encoding.py --dataset laion
+```
+
+On the original CSVs, 04's best-layer code reproduces the paper's means (e.g. FFA-1 univariate r = 0.58, VGGFace 0.32) and the values the authors' notebooks print. The published significance counts (31 of 33 univariate and 29 of 33 RDM tests vs. untrained / GistPC / Gabor) come from a Bonferroni correction over 58 tests. That count, set in `4-Encoding-Plots-Revision.ipynb`, also counted the IPCL and supervised models. 04 follows `4-Encoding-Plots.ipynb` with 36 tests, which gives 32 and 33 of 33. The script reports both. The original GSN noise ceilings are not on Dataverse.
+
+### Generalization vs. replication and original
+
+`compare_generalization.py` puts 09's generalization tests next to the original (NSD, paper) and our LAION replication. All conditions are summarized the same way: the test score at the layer selected on the validation images. Clusters and random are averaged over their 5 folds. The script needs 09's `fit` stage, 03 / 07's LAION outputs and the original encoding CSVs. Permutation counts also need 08 `test` and 09 `test`.
+
+- **Tables:** `analysis_outputs/generalization_comparison-laion/`:
+  - `best-layer-scores.csv`: one row per condition and subject.
+  - `condition-comparison.csv`: mean and sd per condition. The difference from the replication uses a paired t-test (same subjects); the difference from the original uses a Welch t-test.
+  - `contrastive-ttests.csv`: paired t-tests of contrastive vs. each alternative, per condition. Bonferroni: 36 tests for NSD, 30 for LAION.
+  - `permutation-counts.csv`: subjects with a significant permutation test (08 for the replication, 09 for each method).
+- **Figures:** `figure_outputs/Generalization-Comparison-laion/`:
+  - `best-layers-{metric}.png`: best-layer scores per condition.
+  - `contrastive-advantage-{metric}.png`: r(contrastive) − r(alternative) per condition. Filled markers are significant group t-tests.
+  - `layer-profiles-{metric}.png`: the contrastive model's scores per layer.
+  - `significance-overview.png`: permutation counts and group t-tests for every comparison.
+
+```bash
+python revision/scripts/compare_generalization.py
+```
 
 ## Differences from the notebooks
 
